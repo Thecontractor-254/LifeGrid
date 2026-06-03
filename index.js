@@ -11,7 +11,7 @@ const CATEGORIES = {
 };
 
 let currentYear = 2026;
-let currentMonth = 4;
+let currentMonth = 5; 
 
 let dataStore = new Map();
 let activeFilter = null;
