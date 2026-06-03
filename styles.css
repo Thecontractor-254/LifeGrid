@@ -323,7 +323,7 @@ body.dark .title-area h1 {
 .cell.maintenance { background-color: #FFA6C9; color: white; text-shadow: 0 0 1px rgba(0,0,0,0.2); }
 .cell.social { background-color: #556dbb; color: white; text-shadow: 0 0 1px rgba(0,0,0,0.2); }
 .cell.growth { background-color: #E4D00A; color: white; text-shadow: 0 0 1px rgba(0,0,0,0.2); }
-.cell.employment { background-color: #268692; color: white; text-shadow: 0 0 1px rgba(0,0,0,0.2); }
+.cell.employment { background-color: #808080; color: white; text-shadow: 0 0 1px rgba(0,0,0,0.2); }
 .cell.empty { background-color: var(--cell-empty); color: var(--cell-empty-text); }
 
 .cell:hover {
@@ -503,3 +503,81 @@ body.drag-paint-mode .cell {
 .cell {
     user-select: none;
 }
+          Authentication page styles
+        .auth-card{
+            max-width:420px;
+            margin:60px auto;
+            padding:24px;
+            border:1px solid #ddd;
+            border-radius:12px;
+            background:#fff;
+        }
+
+        .auth-card h1{
+            text-align:center;
+            margin-bottom:10px;
+        }
+
+        .auth-card p{
+            text-align:center;
+            margin-bottom:20px;
+        }
+
+        .form-group{
+            margin-bottom:14px;
+        }
+
+        .form-group label{
+            display:block;
+            margin-bottom:6px;
+        }
+
+        .form-group input{
+            width:100%;
+            padding:10px;
+            box-sizing:border-box;
+        }
+
+        .tabs{
+            display:flex;
+            gap:10px;
+            margin-bottom:20px;
+        }
+
+        .tab{
+            flex:1;
+            padding:10px;
+            cursor:pointer;
+        }
+
+        .active{
+            font-weight:bold;
+        }
+
+        .auth-btn{
+            width:100%;
+            padding:12px;
+            cursor:pointer;
+            margin-top:10px;
+        }
+
+        .google-btn{
+            width:100%;
+            padding:12px;
+            margin-top:12px;
+            cursor:pointer;
+        }
+
+        .message{
+            padding:10px;
+            margin-bottom:15px;
+            border-radius:6px;
+        }
+
+        .error{
+            background:#ffe5e5;
+        }
+
+        .success{
+            background:#e8ffe8;
+        }

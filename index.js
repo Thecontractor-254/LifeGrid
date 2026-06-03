@@ -69,33 +69,137 @@ function escapeHtml(str = '') {
 }
 
 // ---------- STORAGE ----------
+// ---------- SUPABASE STORAGE ----------
+async function loadMonthData(year, month) {
 
-function loadData() {
-    const stored = localStorage.getItem('lifegrid_weekly_correct');
+    try {
 
-    if (stored) {
-        try {
-            const parsed = JSON.parse(stored);
+        const {
+            data: { user }
+        } = await supabaseClient.auth.getUser();
 
-            dataStore.clear();
-
-            for (let [k, v] of Object.entries(parsed)) {
-                dataStore.set(k, v);
-            }
-
-        } catch (e) {
-            console.error("Failed to load localStorage:", e);
+        if (!user) {
+            console.error('No authenticated user');
+            return;
         }
+
+        const startDate = formatDate(year, month, 1);
+
+        const endDate = formatDate(
+            year,
+            month,
+            getDaysInMonth(year, month)
+        );
+
+        const {
+            data,
+            error
+        } = await supabaseClient
+            .from('lifegrid_cells')
+            .select('*')
+            .eq('user_id', user.id)
+            .gte('date', startDate)
+            .lte('date', endDate);
+
+        if (error) {
+            console.error(
+                'Load error:',
+                JSON.stringify(error, null, 2)
+            );
+            return;
+        }
+
+        dataStore.clear();
+
+        for (const row of data) {
+
+            const key = getCellKey(
+                row.date,
+                row.hour_block
+            );
+
+            dataStore.set(key, {
+                category: row.category,
+                activity: row.activity || ''
+            });
+        }
+
+        renderWeeks();
+
+    } catch (err) {
+
+        console.error(
+            'Unexpected load error:',
+            err
+        );
     }
 }
 
-function saveData() {
-    const obj = Object.fromEntries(dataStore);
+async function syncCellToSupabase(
+    year,
+    month,
+    day,
+    hourBlock,
+    category,
+    activityTag
+) {
 
-    localStorage.setItem(
-        'lifegrid_weekly_correct',
-        JSON.stringify(obj)
-    );
+    try {
+
+        const {
+            data: { user }
+        } = await supabaseClient.auth.getUser();
+
+        if (!user) {
+            console.error('No authenticated user');
+            return;
+        }
+
+        const dateStr = formatDate(year, month, day);
+
+        // DELETE EMPTY CELLS
+        if (
+            category === 'empty' &&
+            (!activityTag || activityTag.trim() === '')
+        ) {
+
+            const { error } = await supabaseClient
+                .from('lifegrid_cells')
+                .delete()
+                .eq('user_id', user.id)
+                .eq('date', dateStr)
+                .eq('hour_block', hourBlock);
+
+            if (error) {
+                console.error('Delete error:', error);
+            }
+
+            return;
+        }
+
+        // UPSERT CELL
+        const { error } = await supabaseClient
+            .from('lifegrid_cells')
+            .upsert(
+                {
+                    user_id: user.id,
+                    date: dateStr,
+                    hour_block: hourBlock,
+                    category,
+                    activity: activityTag || ''
+                },
+                {
+                    onConflict: 'user_id,date,hour_block'
+                }
+            );
+
+        if (error) {
+            console.error('Upsert error:', error);
+        }
+
+    } catch (err) {
+        console.error('Unexpected sync error:', err);
+    }
 }
 
 // ---------- CELL DATA ----------
@@ -146,7 +250,16 @@ async function setCellData(
         });
     }
 
-    saveData();
+    // Sync to Supabase
+    await syncCellToSupabase(
+        year,
+        month,
+        day,
+        hourBlock,
+        category,
+        activityTag
+    );
+
     renderWeeks();
 }
 
@@ -165,34 +278,43 @@ async function paintCell(day, hourBlock) {
 }
 
 // ---------- RESET ----------
+async function resetMonth() {
 
-function resetMonth() {
+    try {
 
-    const days = getDaysInMonth(
-        currentYear,
-        currentMonth
-    );
+        const {
+            data: { user }
+        } = await supabaseClient.auth.getUser();
 
-    for (let d = 1; d <= days; d++) {
+        if (!user) return;
 
-        const dateStr = formatDate(
+        const startDate = formatDate(currentYear, currentMonth, 1);
+
+        const endDate = formatDate(
             currentYear,
             currentMonth,
-            d
+            getDaysInMonth(currentYear, currentMonth)
         );
 
-        for (let hb of HOUR_BLOCKS) {
+        const { error } = await supabaseClient
+            .from('lifegrid_cells')
+            .delete()
+            .eq('user_id', user.id)
+            .gte('date', startDate)
+            .lte('date', endDate);
 
-            const key = getCellKey(dateStr, hb);
-
-            if (dataStore.has(key)) {
-                dataStore.delete(key);
-            }
+        if (error) {
+            console.error('Reset error:', error);
+            return;
         }
-    }
 
-    saveData();
-    renderWeeks();
+        dataStore.clear();
+
+        renderWeeks();
+
+    } catch (err) {
+        console.error('Unexpected reset error:', err);
+    }
 }
 
 // ---------- WEEK GENERATION ----------
@@ -270,7 +392,7 @@ function renderLegend() {
         else if (catKey === 'maintenance') colorStyle = '#FFA6C9';
         else if (catKey === 'social') colorStyle = '#556dbb';
         else if (catKey === 'growth') colorStyle = '#E4D00A';
-        else if (catKey === 'employment') colorStyle = '#268692';
+        else if (catKey === 'employment') colorStyle = '#808080';
 
         html += `
             <div class="legend-item ${activeFilter === catKey ? 'active-filter' : ''}" data-filter="${catKey}">
@@ -723,31 +845,60 @@ function goNextMonth() {
 }
 
 // ---------- INIT ----------
+async function init() {
 
-function init() {
+    const session =
+    await requireAuth();
+
+    if (!session) return;
 
     currentYear = 2026;
     currentMonth = 4;
+}
+async function init() {
 
-    loadData();
+    currentYear = 2026;
+    currentMonth = 4;
 
     updateMonthDisplay();
 
     renderLegend();
 
+    // Load Supabase month data
+    await loadMonthData(
+        currentYear,
+        currentMonth
+    );
+
     renderWeeks();
 
     document
         .getElementById('prevMonthBtn')
-        .addEventListener('click', goPrevMonth);
+        .addEventListener('click', async () => {
+
+            goPrevMonth();
+
+            await loadMonthData(
+                currentYear,
+                currentMonth
+            );
+        });
 
     document
         .getElementById('nextMonthBtn')
-        .addEventListener('click', goNextMonth);
+        .addEventListener('click', async () => {
+
+            goNextMonth();
+
+            await loadMonthData(
+                currentYear,
+                currentMonth
+            );
+        });
 
     document
         .getElementById('resetMonthBtn')
-        .addEventListener('click', () => {
+        .addEventListener('click', async () => {
 
             const monthName = new Date(
                 currentYear,
@@ -760,7 +911,7 @@ function init() {
             if (
                 confirm(`Reset all data for ${monthName}?`)
             ) {
-                resetMonth();
+                await resetMonth();
             }
         });
 
@@ -783,15 +934,15 @@ function init() {
         }
     });
 
-    // Stop dragging when mouse released
+    // Stop drag paint
     window.addEventListener('mouseup', () => {
         isDragging = false;
     });
 }
-
 // ---------- START ----------
-
-init();
+(async () => {
+    await init();
+})();
 
 // ---------- DARK MODE ----------
 
@@ -868,3 +1019,7 @@ document.addEventListener('keyup', (e) => {
         isDragging = false;
     }
 });
+// Logout button
+document
+.getElementById("logoutBtn")
+?.addEventListener("click", logout);
