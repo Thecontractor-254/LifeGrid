@@ -11,6 +11,8 @@
 .auth-toggle{margin-top:6px;padding-left:0}
 .auth-account{font-size:12px;color:var(--muted);max-width:180px;overflow-wrap:anywhere}
 .auth-logout{white-space:nowrap}
+.brow{padding:10px 0;border-bottom:1px solid var(--line)}
+.brow:last-child{border-bottom:0}
 </style></head><body>
 <title>Life grid</title>
 <meta name="claude:search" content="A personal life dashboard with a weekly time-block grid (2-hour blocks, colour-coded groups, planned vs actual), a 9x9 Harada goal chart, a pomodoro timer, a gym log with progression charts, a habit tracker, a money tracker and a weekly review. Looks like a planner or bullet-journal spreadsheet. Also called a life planner, time blocking grid or life OS.">
@@ -235,7 +237,7 @@ const NEW_COLORS=['#c9a227','#2f9aa0','#a05a3c','#6b8e23','#b0539a','#4f6fd0'];
 const DEF_HABITS=[{id:'h1',n:'Sleep 7h+'},{id:'h2',n:'Water 2L'},{id:'h3',n:'Read 20 min'},{id:'h4',n:'Walk'}];
 const DAY_TYPES=['Push','Pull','Legs','Upper','Lower','Full body','Cardio','Other'];
 const SLOTS=Array.from({length:12},(_,i)=>pad(i*2)+'–'+pad(i*2+2));
-const S={groups:null,harada:null,habitCfg:null,loans:[],prefs:{cur:'$',unit:'kg'},blocks:{},gym:{},habitLog:{},fin:{},pomo:{}};
+const S={groups:null,harada:null,habitCfg:null,loans:[],budget:null,prefs:{cur:'$',unit:'kg'},blocks:{},gym:{},habitLog:{},fin:{},pomo:{}};
 const groups=()=>S.groups||DEF_GROUPS;
 const gmap=()=>Object.fromEntries(groups().map(g=>[g.id,g]));
 const habits=()=>S.habitCfg||DEF_HABITS;
@@ -245,8 +247,8 @@ const today0=new Date();
 const iw=isoWeekInfo(today0);
 const UI={tab:'week',y:iw.y,w:iw.w,mode:'p',brush:groups()[0].id,editG:false,undo:[],confirmClear:false,
   hview:window.innerWidth<700?'list':'chart',gf:{date:ymd(today0),type:'Pull',ex:'',w:'',r:''},gmetric:'w',gex:'',
-  mm:ym(today0),mf:{t:'out',d:ymd(today0),a:'',c:'',n:''},hm:ym(today0),lf:{k:'owe',name:'',who:'',p:'',r:'',pay:'',due:'',start:ymd(today0)},pay:{},pg:'',pcfg:false,focusId:null};
-const TABS=[['week','Week'],['harada','Harada'],['focus','Focus'],['gym','Gym'],['habits','Habits'],['money','Money'],['loans','Loans'],['review','Review']];
+  mm:ym(today0),mf:{t:'out',d:ymd(today0),a:'',c:'',n:''},hm:ym(today0),lf:{k:'owe',name:'',who:'',p:'',r:'',pay:'',due:'',start:ymd(today0)},pay:{},bm:ym(today0),bf:{c:'',a:''},bmsg:'',pg:'',pcfg:false,focusId:null};
+const TABS=[['week','Week'],['harada','Harada'],['focus','Focus'],['gym','Gym'],['habits','Habits'],['money','Money'],['budget','Budget'],['review','Review']];
 
 /* ---------- storage ---------- */
 let db=null;
@@ -291,6 +293,7 @@ const saveBlocks=k=>save('blocks/'+k,()=>({cells:S.blocks[k]||{}}),350);
 const saveGroups=()=>save('config/groups',()=>({groups:S.groups}));
 const saveHarada=()=>save('config/harada',()=>S.harada,700);
 const saveHabitCfg=()=>save('config/habits',()=>({list:S.habitCfg}));
+const saveBudget=()=>save('config/budget',()=>S.budget,400);
 const saveLoans=()=>save('config/loans',()=>({list:S.loans}),400);
 const savePrefs=()=>save('config/prefs',()=>S.prefs);
 const saveGym=d=>save('gym/'+d,()=>{const x=S.gym[d];return x&&x.sets&&x.sets.length?x:null},300);
@@ -321,6 +324,7 @@ function startSubs(){
     else if(id==='harada')S.harada=d?Object.assign(blankHarada(),d):null;
     else if(id==='habits')S.habitCfg=d&&d.list?d.list:null;
     else if(id==='loans')S.loans=d&&d.list?d.list:[];
+    else if(id==='budget')S.budget=d||null;
     else if(id==='prefs')S.prefs=Object.assign({cur:'$',unit:'kg'},d||{});
     if(!gmap()[UI.brush]&&UI.brush!==null)UI.brush=groups()[0].id;
   });
@@ -341,6 +345,7 @@ function startSubs(){
           else if(id==='harada')S.harada=d?Object.assign(blankHarada(),d):null;
           else if(id==='habits')S.habitCfg=d&&d.list?d.list:null;
           else if(id==='loans')S.loans=d&&d.list?d.list:[];
+          else if(id==='budget')S.budget=d||null;
           else if(id==='prefs')S.prefs=Object.assign({cur:'$',unit:'kg'},d||{});
           if(!gmap()[UI.brush]&&UI.brush!==null)UI.brush=groups()[0].id;
         },
@@ -605,6 +610,7 @@ function finHTML(){
      <button class="btn pri" data-act="addTx">Add</button></div><datalist id="catlist">${[...allCats].map(x=>`<option value="${esc(x)}">`).join('')}</datalist></section>
     <section class="card"><h2>Where it went</h2>${catRows?`<div class="bars" style="margin-top:10px;grid-template-columns:minmax(80px,130px) 1fr 80px">${catRows}</div>`:'<div class="empty" style="margin-top:10px">No spending logged this month.</div>'}</section></div>
    <section class="card"><div class="row sb"><h2>Last six months</h2><span class="small muted"><span style="color:var(--in)">■</span> income &nbsp;<span style="color:var(--out)">■</span> spending</span></div><div class="chartbox" style="margin-top:8px">${barChart(months)}</div></section>
+   ${loansHTML()}
    <section class="card"><h2>Entries</h2>${tx.length?`<div style="margin-top:6px">${tx.map(t=>`<div class="tx-row"><span class="mono muted">${t.d.slice(5)}</span><span>${esc(t.c||'Other')}${t.n?` <span class="muted">· ${esc(t.n)}</span>`:''}</span><span class="mono ${t.t==='in'?'pos':'neg'}">${t.t==='in'?'+':'−'}${c}${fmt(t.a,2)}</span><button class="btn sm ghost danger" data-act="delTx" data-id="${t.id}" aria-label="Delete entry">✕</button></div>`).join('')}</div>`:'<div class="empty" style="margin-top:10px">Nothing logged for this month yet.</div>'}</section></div>`;
 }
 
@@ -667,7 +673,7 @@ function loansHTML(){
       <button class="btn pri" data-act="addPay" data-id="${esc(l.id)}">${l.k==='owe'?'Log payment':'Log repayment'}</button></div>
      ${hist?`<div style="margin-top:10px">${hist}</div>`:''}
      <div class="row" style="margin-top:10px"><button class="btn sm ghost danger" data-act="delLoan" data-id="${esc(l.id)}">Delete loan</button></div></section>`}).join('');
-  return `<div class="stack"><section class="card"><h2>Loans</h2><div class="tiles" style="margin-top:12px"><div class="tile"><b class="neg">${c}${fmt(sum(owe))}</b><span>I owe</span></div><div class="tile"><b class="pos">${c}${fmt(sum(lent))}</b><span>owed to me</span></div><div class="tile"><b>${c}${fmt(monthly)}</b><span>monthly payments</span></div><div class="tile"><b>${owe.filter(([,x])=>x.bal>0).length}</b><span>active debts</span></div></div>
+  return `<div class="stack" style="margin-top:6px"><section class="card"><h2>Loans</h2><div class="tiles" style="margin-top:12px"><div class="tile"><b class="neg">${c}${fmt(sum(owe))}</b><span>I owe</span></div><div class="tile"><b class="pos">${c}${fmt(sum(lent))}</b><span>owed to me</span></div><div class="tile"><b>${c}${fmt(monthly)}</b><span>monthly payments</span></div><div class="tile"><b>${owe.filter(([,x])=>x.bal>0).length}</b><span>active debts</span></div></div>
    <p class="muted small" style="margin:10px 0 0">Balances are estimates: interest builds monthly at the APR you enter, and logged payments come off the top.</p></section>
    ${cards||'<div class="empty">No loans yet. Add your first one below.</div>'}
    <section class="card"><h3>Add a loan</h3><div class="form" style="margin-top:10px"><div class="seg" style="grid-column:1/-1;width:max-content"><button data-act="lk" data-k="owe" aria-pressed="${f.k==='owe'}">I owe</button><button data-act="lk" data-k="lent" aria-pressed="${f.k==='lent'}">Owed to me</button></div>
@@ -680,7 +686,43 @@ function loansHTML(){
     <label class="f">Start date<input type="date" value="${f.start}" data-in="lf" data-k="start"></label>
     <button class="btn pri" data-act="addLoan">Add loan</button></div></section></div>`;
 }
-const HTML={week:weekHTML,harada:haradaHTML,focus:focusHTML,gym:gymHTML,habits:habitsHTML,money:finHTML,loans:loansHTML,review:reviewHTML};
+/* ---------- budget ---------- */
+const bud=()=>S.budget||{income:0,savings:0,limits:{}};
+function ensureBud(){if(!S.budget)S.budget={income:0,savings:0,limits:{}};if(!S.budget.limits)S.budget.limits={};return S.budget}
+const catKey=n=>String(n||'').trim().toLowerCase();
+function spentByCat(m){const o={};(S.fin[m]||[]).filter(t=>t.t==='out').forEach(t=>{const n=(t.c||'Other').trim()||'Other',k=catKey(n);(o[k]||(o[k]={n,a:0})).a+=t.a});return o}
+function budgetHTML(){
+  const m=UI.bm,c=S.prefs.cur,B=bud(),sp=spentByCat(m);
+  const lim=Object.keys(B.limits||{}).map(n=>({n,k:catKey(n),l:+B.limits[n]||0})).sort((a,b)=>b.l-a.l);
+  const limKeys=new Set(lim.map(x=>x.k));
+  const budgeted=lim.reduce((s,x)=>s+x.l,0),spentIn=lim.reduce((s,x)=>s+((sp[x.k]||{}).a||0),0);
+  const unb=Object.keys(sp).filter(k=>!limKeys.has(k)).map(k=>sp[k]).sort((a,b)=>b.a-a.a),unbTotal=unb.reduce((s,x)=>s+x.a,0);
+  const totalSpent=spentIn+unbTotal,incAct=(S.fin[m]||[]).filter(t=>t.t==='in').reduce((s,t)=>s+t.a,0);
+  const income=B.income>0?B.income:incAct,alloc=income-(B.savings||0)-budgeted,left=budgeted-spentIn;
+  const now=new Date(),isCur=m===ym(now),nd=daysIn(m),dayN=now.getDate(),daysLeft=nd-dayN+1;
+  const rows=lim.map(x=>{const s=(sp[x.k]||{}).a||0,pct=x.l>0?s/x.l*100:(s>0?101:0),col=pct>100?'var(--out)':pct>=85?'var(--warn)':'var(--in)';
+    return `<div class="brow"><div class="row sb"><b>${esc(x.n)}</b><span class="mono small ${s>x.l?'neg':'muted'}">${s>x.l?c+fmt(s-x.l)+' over':c+fmt(x.l-s)+' left'}</span></div>
+     <div class="bar" style="height:10px;margin:6px 0"><i style="width:${Math.min(100,pct)}%;background:${col}"></i></div>
+     <div class="row sb small"><span class="mono muted">${c}${fmt(s)} spent of</span><span class="row" style="gap:4px;flex-wrap:nowrap"><span class="muted">${c}</span><input type="number" step="any" min="0" inputmode="decimal" value="${x.l}" data-in="blim" data-n="${esc(x.n)}" style="width:100px" aria-label="Limit for ${esc(x.n)}"><button class="btn sm ghost danger" data-act="bDel" data-n="${esc(x.n)}" aria-label="Remove ${esc(x.n)}">✕</button></span></div></div>`}).join('');
+  const unbRows=unb.map(x=>`<div class="row sb" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>${esc(x.n)}</span><span class="mono">${c}${fmt(x.a)}</span><button class="btn sm" data-act="bSet" data-n="${esc(x.n)}" data-a="${x.a}">Set limit</button></div>`).join('');
+  const allCats=new Set();Object.values(S.fin).forEach(a=>a.forEach(t=>t.t==='out'&&t.c&&allCats.add(t.c)));
+  const f=UI.bf;
+  return `<div class="stack"><section class="card"><div class="row sb"><div class="row"><button class="btn sm" data-act="bMonth" data-n="-1" aria-label="Previous month">◀</button><h2>${monthLabel(m)}</h2><button class="btn sm" data-act="bMonth" data-n="1" aria-label="Next month">▶</button></div>
+    <span class="muted small">Spending comes from your Money entries</span></div>
+   <div class="tiles" style="margin-top:12px"><div class="tile"><b>${c}${fmt(income)}</b><span>${B.income>0?'expected income':'income logged'}</span></div><div class="tile"><b>${c}${fmt(budgeted)}</b><span>budgeted</span></div><div class="tile"><b class="${totalSpent>budgeted&&budgeted>0?'neg':''}">${c}${fmt(totalSpent)}</b><span>spent</span></div><div class="tile"><b class="${left<0?'neg':'pos'}">${left<0?'−':''}${c}${fmt(Math.abs(left))}</b><span>left in budget</span></div>
+    ${isCur&&budgeted>0?`<div class="tile"><b>${c}${fmt(Math.max(0,left)/daysLeft)}</b><span>safe to spend per day</span></div><div class="tile"><b class="${dayN>0&&totalSpent/dayN*nd>budgeted?'neg':''}">${c}${fmt(totalSpent/dayN*nd)}</b><span>on pace to spend</span></div>`:''}</div>
+   ${income>0?`<p class="small ${alloc<0?'neg':'muted'}" style="margin:10px 0 0">${alloc<0?'You’ve budgeted '+c+fmt(-alloc)+' more than your income after savings.':c+fmt(alloc)+' of income is not assigned to any category.'}</p>`:''}</section>
+   <div class="cols"><section class="card"><h3>Plan</h3><div class="form" style="margin-top:10px"><label class="f">Expected monthly income<input type="number" step="any" min="0" inputmode="decimal" value="${B.income||''}" placeholder="Use what I log" data-in="bset" data-k="income"></label>
+     <label class="f">Savings target<input type="number" step="any" min="0" inputmode="decimal" value="${B.savings||''}" placeholder="0" data-in="bset" data-k="savings"></label></div>
+     <h3 style="margin-top:16px">Add a category limit</h3><div class="form" style="margin-top:10px"><label class="f">Category<input type="text" id="bf-c" list="bcat" value="${esc(f.c)}" data-in="bf" data-k="c" autocomplete="off"></label>
+     <label class="f">Monthly limit<input type="number" step="any" min="0" inputmode="decimal" value="${esc(f.a)}" data-in="bf" data-k="a"></label><button class="btn pri" data-act="bAdd">Add</button></div>
+     <datalist id="bcat">${[...allCats].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+     <div class="row" style="margin-top:12px"><button class="btn sm" data-act="bAuto">Fill from my last 3 months</button></div>
+     ${UI.bmsg?`<p class="small muted" style="margin:8px 0 0">${esc(UI.bmsg)}</p>`:''}</section>
+    <section class="card"><h3>Not in your budget yet</h3>${unbRows?`<p class="muted small" style="margin:4px 0 0">Spending this month in categories without a limit: ${c}${fmt(unbTotal)}</p><div style="margin-top:6px">${unbRows}</div>`:'<p class="muted small" style="margin:6px 0 0">Everything you spent this month falls under a limit.</p>'}</section></div>
+   <section class="card"><h2>Category limits</h2>${rows?`<div style="margin-top:6px">${rows}</div>`:'<div class="empty" style="margin-top:10px">No limits yet. Add a category above, or fill them from your past spending.</div>'}</section></div>`;
+}
+const HTML={week:weekHTML,harada:haradaHTML,focus:focusHTML,gym:gymHTML,habits:habitsHTML,money:finHTML,budget:budgetHTML,review:reviewHTML};
 function renderTabs(){$('#tabs').innerHTML=TABS.map(([k,t])=>`<button class="tab" role="tab" data-tab="${k}" aria-selected="${UI.tab===k}">${t}</button>`).join('')}
 function renderPanel(){
   const p=$('#panel'),sx=window.scrollX,sy=window.scrollY;
@@ -695,11 +737,13 @@ let rq=0,renderLater=false,ptrDown=false,afterPtr=false;
 window.addEventListener('pointerdown',()=>{ptrDown=true},true);
 const ptrUp=()=>{ptrDown=false;if(afterPtr){afterPtr=false;setTimeout(()=>{if(!typing()&&!drag)renderPanel()},0)}};
 ['pointerup','pointercancel','mouseup','click','blur'].forEach(t=>window.addEventListener(t,ptrUp,true));
-function softRender(){if(ptrDown)afterPtr=true;else renderPanel()}
+function textTyping(){const a=document.activeElement;return !!(a&&$('#panel').contains(a)&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&/^(text|number|search|email|tel|url|password)$/.test(a.type))))}
+let softT=0;
+function softRender(){clearTimeout(softT);softT=setTimeout(()=>{if(textTyping()){renderLater=true;return}if(ptrDown){afterPtr=true;return}renderPanel()},90)}
 function typing(){const a=document.activeElement;return a&&$('#panel').contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)}
 function scheduleRender(){if(rq||drag)return;rq=requestAnimationFrame(()=>{rq=0;if(typing()){renderLater=true;return}softRender()})}
-document.addEventListener('focusout',()=>{if(renderLater)setTimeout(()=>{if(!typing()&&!drag){renderLater=false;renderPanel()}},60)});
-function setTab(t){if(!HTML[t])t='week';UI.tab=t;renderPanel()}
+document.addEventListener('focusout',()=>{if(renderLater)setTimeout(()=>{if(!textTyping()&&!drag){renderLater=false;if(ptrDown)afterPtr=true;else renderPanel()}},60)});
+function setTab(t){if(t==='loans')t='money';if(!HTML[t])t='week';UI.tab=t;renderPanel()}
 window.addEventListener('hashchange',()=>setTab(location.hash.slice(1)));
 
 /* ---------- actions ---------- */
@@ -746,19 +790,34 @@ const A={
   addLoan:()=>{const f=UI.lf,p=num(f.p);if(!f.name.trim()||!(p>0))return;
     S.loans.push({id:'l'+uid(),k:f.k,name:f.name.trim(),who:f.who.trim(),p,r:num(f.r)||0,pay:num(f.pay)||0,due:Math.round(num(f.due))||0,start:f.start,pays:[]});
     saveLoans();Object.assign(UI.lf,{name:'',who:'',p:'',r:'',pay:'',due:''});renderPanel()},
-  delLoan:b=>{S.loans=S.loans.filter(l=>l.id!==b.dataset.id);saveLoans();renderPanel()},
+  delLoan:b=>{const id=b.dataset.id;S.loans=S.loans.filter(l=>l.id!==id);saveLoans();
+    Object.keys(S.fin).forEach(m=>{const n=S.fin[m].filter(t=>t.lid!==id);if(n.length!==S.fin[m].length){S.fin[m]=n;saveFin(m)}});renderPanel()},
   addPay:b=>{const l=S.loans.find(x=>x.id===b.dataset.id),pf=UI.pay[b.dataset.id];if(!l||!pf)return;const a=num(pf.a);
     if(!(a>0)){UI.focusId='pay-'+l.id;renderPanel();return}
-    (l.pays=l.pays||[]).push({id:uid(),d:pf.d,a});saveLoans();renderPanel()},
-  delPay:b=>{const l=S.loans.find(x=>x.id===b.dataset.id);if(!l)return;l.pays=(l.pays||[]).filter(z=>z.id!==b.dataset.pid);saveLoans();renderPanel()},
-  delTx:b=>{const m=UI.mm;S.fin[m]=(S.fin[m]||[]).filter(t=>t.id!==b.dataset.id);saveFin(m);renderPanel()}
+    const pid=uid();(l.pays=l.pays||[]).push({id:pid,d:pf.d,a});saveLoans();
+    const m=pf.d.slice(0,7);(S.fin[m]||(S.fin[m]=[])).push({id:uid(),d:pf.d,t:l.k==='owe'?'out':'in',a,c:l.k==='owe'?'Loan payment':'Loan repayment received',n:l.name,lp:pid,lid:l.id});saveFin(m);renderPanel()},
+  delPay:b=>{const l=S.loans.find(x=>x.id===b.dataset.id);if(!l)return;const pay=(l.pays||[]).find(z=>z.id===b.dataset.pid);l.pays=(l.pays||[]).filter(z=>z.id!==b.dataset.pid);saveLoans();
+    if(pay){const m=pay.d.slice(0,7);if(S.fin[m]){S.fin[m]=S.fin[m].filter(t=>t.lp!==pay.id);saveFin(m)}}renderPanel()},
+  bMonth:b=>{UI.bm=shiftMonth(UI.bm,+b.dataset.n);UI.bmsg='';renderPanel()},
+  bAdd:()=>{const f=UI.bf,n=f.c.trim(),a=num(f.a);if(!n){UI.focusId='bf-c';renderPanel();return}if(!(a>=0))return;
+    const B=ensureBud(),ex=Object.keys(B.limits).find(x=>catKey(x)===catKey(n));B.limits[ex||n]=a;saveBudget();UI.bf={c:'',a:''};UI.bmsg='';UI.focusId='bf-c';renderPanel()},
+  bDel:b=>{const B=ensureBud();delete B.limits[b.dataset.n];saveBudget();renderPanel()},
+  bSet:b=>{const B=ensureBud();B.limits[b.dataset.n]=Math.ceil(+b.dataset.a/10)*10;saveBudget();renderPanel()},
+  bAuto:()=>{const B=ensureBud(),have=new Set(Object.keys(B.limits).map(catKey));let months=0;const tot={};
+    for(let i=1;i<=3;i++){const sp=spentByCat(shiftMonth(UI.bm,-i));const ks=Object.keys(sp);if(ks.length)months++;ks.forEach(k=>{(tot[k]||(tot[k]={n:sp[k].n,a:0})).a+=sp[k].a})}
+    if(!months){UI.bmsg='No spending logged in the three months before this one, so there is nothing to base limits on yet.';renderPanel();return}
+    let n=0;Object.keys(tot).forEach(k=>{if(!have.has(k)){B.limits[tot[k].n]=Math.ceil(tot[k].a/months/10)*10;n++}});
+    UI.bmsg=n?'Added '+n+' limit'+(n>1?'s':'')+' from your average spending over '+months+' month'+(months>1?'s':'')+'.':'Every category you spent on already has a limit.';
+    if(n)saveBudget();renderPanel()},
+  delTx:b=>{const m=UI.mm;const tx=(S.fin[m]||[]).find(t=>t.id===b.dataset.id);if(tx&&tx.lp){const l=S.loans.find(x=>x.id===tx.lid);if(l){l.pays=(l.pays||[]).filter(z=>z.id!==tx.lp);saveLoans()}}
+    S.fin[m]=(S.fin[m]||[]).filter(t=>t.id!==b.dataset.id);saveFin(m);renderPanel()}
 };
 document.addEventListener('click',e=>{
   const tab=e.target.closest('[data-tab]');if(tab){location.hash=tab.dataset.tab;return}
   const b=e.target.closest('[data-act]');if(!b||b.tagName==='INPUT')return;const f=A[b.dataset.act];if(f)f(b,e)});
 document.addEventListener('input',e=>{const el=e.target;
   if(el.dataset.h)haradaInput(el);
-  else if(el.dataset.in==='gf'||el.dataset.in==='mf'||el.dataset.in==='lf'){({gf:UI.gf,mf:UI.mf,lf:UI.lf})[el.dataset.in][el.dataset.k]=el.value}
+  else if(el.dataset.in==='gf'||el.dataset.in==='mf'||el.dataset.in==='lf'||el.dataset.in==='bf'){({gf:UI.gf,mf:UI.mf,lf:UI.lf,bf:UI.bf})[el.dataset.in][el.dataset.k]=el.value}
   else if(el.dataset.in==='pay'){(UI.pay[el.dataset.id]||(UI.pay[el.dataset.id]={a:'',d:ymd(new Date())}))[el.dataset.k]=el.value}
   else if(el.dataset.in==='ge'&&el.dataset.k==='c')geChange(el,false)});
 function geChange(el,rerender){if(!S.groups)S.groups=clone(DEF_GROUPS);const g=S.groups.find(x=>x.id===el.dataset.id);if(!g)return;
@@ -773,6 +832,8 @@ document.addEventListener('change',e=>{const el=e.target,k=el.dataset.k;
     case 'unit':S.prefs.unit=el.value;savePrefs();renderPanel();break;
     case 'cur':S.prefs.cur=el.value||'$';savePrefs();renderPanel();break;
     case 'pg':UI.pg=el.value;break;
+    case 'blim':{const B=ensureBud();B.limits[el.dataset.n]=Math.max(0,num(el.value)||0);saveBudget();softRender();break}
+    case 'bset':{const B=ensureBud();B[k]=Math.max(0,num(el.value)||0);saveBudget();softRender();break}
     case 'pcfg':{const v=Math.max(1,Math.min(180,Math.round(num(el.value))||PC[k]));PC[k]=v;store.set('lg.pcfg',PC);if(!P.running)P.left=dur(P.mode);updateTimerUI();renderPanel();break}
   }});
 document.addEventListener('keydown',e=>{
