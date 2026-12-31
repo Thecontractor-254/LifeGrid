@@ -258,7 +258,7 @@ const today0=new Date();
 const iw=isoWeekInfo(today0);
 const UI={tab:'today',y:iw.y,w:iw.w,mode:'p',brush:groups()[0].id,editG:false,undo:[],confirmClear:false,
   hview:window.innerWidth<700?'list':'chart',gf:{date:ymd(today0),type:'Pull',ex:'',w:'',r:''},gmetric:'w',gex:'',
-  mm:ym(today0),mf:{t:'out',d:ymd(today0),a:'',c:'',n:''},hm:ym(today0),lf:{k:'owe',name:'',who:'',p:'',r:'',pay:'',due:'',start:ymd(today0)},pay:{},loansOpen:!!store.get('lg.loansOpen'),recOpen:!!store.get('lg.recOpen'),rf:{t:'out',a:'',c:'',n:'',day:'1'},bm:ym(today0),bf:{c:'',a:''},bmsg:'',pg:'',pcfg:false,focusId:null};
+  mm:ym(today0),mf:{t:'out',d:ymd(today0),a:'',c:'',n:''},hm:ym(today0),lf:{k:'owe',name:'',who:'',p:'',r:'',pay:'',due:'',start:ymd(today0)},pay:{},loansOpen:!!store.get('lg.loansOpen'),recOpen:!!store.get('lg.recOpen'),entOpen:store.get('lg.entOpen')!==false,rf:{t:'out',a:'',c:'',n:'',day:'1'},bm:ym(today0),bf:{c:'',a:''},bmsg:'',pg:'',pcfg:false,focusId:null};
 const TABS=[['today','Today'],['week','Week'],['harada','Harada'],['focus','Focus'],['gym','Gym'],['habits','Habits'],['budget','Budget'],['money','Money'],['review','Review']];
 
 /* ---------- storage ---------- */
@@ -625,7 +625,7 @@ function finHTML(){
      <label class="f">Note<input type="text" value="${esc(f.n)}" data-in="mf" data-k="n"></label>
      <button class="btn pri" data-act="addTx">Add</button></div><datalist id="catlist">${[...allCats].map(x=>`<option value="${esc(x)}">`).join('')}</datalist></section>
     <section class="card"><h2>Where it went</h2>${catRows?`<div class="bars" style="margin-top:10px;grid-template-columns:minmax(80px,130px) 1fr 80px">${catRows}</div>`:'<div class="empty" style="margin-top:10px">No spending logged this month.</div>'}</section></div>
-   <section class="card"><h2>Entries</h2>${tx.length?`<div style="margin-top:6px">${tx.map(t=>`<div class="tx-row"><span class="mono muted">${t.d.slice(5)}</span><span>${esc(t.c||'Other')}${t.n?` <span class="muted">· ${esc(t.n)}</span>`:''}</span><span class="mono ${t.t==='in'?'pos':'neg'}">${t.t==='in'?'+':'−'}${c}${fmt(t.a,2)}</span><button class="btn sm ghost danger" data-act="delTx" data-id="${t.id}" aria-label="Delete entry">✕</button></div>`).join('')}</div>`:'<div class="empty" style="margin-top:10px">Nothing logged for this month yet.</div>'}</section>
+   <section class="card" style="padding:0"><button class="loanhead" data-act="entToggle" aria-expanded="${UI.entOpen}"><span class="arrow" aria-hidden="true">${UI.entOpen?'▾':'▸'}</span><h2>Entries</h2><span class="muted small">${tx.length} this month</span></button>${UI.entOpen?`<div style="padding:0 16px 16px">${tx.length?`<div style="margin-top:6px">${tx.map(t=>`<div class="tx-row"><span class="mono muted">${t.d.slice(5)}</span><span>${esc(t.c||'Other')}${t.n?` <span class="muted">· ${esc(t.n)}</span>`:''}</span><span class="mono ${t.t==='in'?'pos':'neg'}">${t.t==='in'?'+':'−'}${c}${fmt(t.a,2)}</span><button class="btn sm ghost danger" data-act="delTx" data-id="${t.id}" aria-label="Delete entry">✕</button></div>`).join('')}</div>`:'<div class="empty" style="margin-top:10px">Nothing logged for this month yet.</div>'}</div>`:''}</section>
    <section class="card"><div class="row sb"><h2>Last six months</h2><span class="small muted"><span style="color:var(--in)">■</span> income &nbsp;<span style="color:var(--out)">■</span> spending</span></div><div class="chartbox" style="margin-top:8px">${barChart(months)}</div></section>
    ${recurringHTML()}
    ${loansHTML()}</div>`;
@@ -915,6 +915,7 @@ const A={
     const m=pf.d.slice(0,7);(S.fin[m]||(S.fin[m]=[])).push({id:uid(),d:pf.d,t:l.k==='owe'?'out':'in',a,c:l.k==='owe'?'Loan payment':'Loan repayment received',n:l.name,lp:pid,lid:l.id});saveFin(m);renderPanel()},
   delPay:b=>{const l=S.loans.find(x=>x.id===b.dataset.id);if(!l)return;const pay=(l.pays||[]).find(z=>z.id===b.dataset.pid);l.pays=(l.pays||[]).filter(z=>z.id!==b.dataset.pid);saveLoans();
     if(pay){const m=pay.d.slice(0,7);if(S.fin[m]){S.fin[m]=S.fin[m].filter(t=>t.lp!==pay.id);saveFin(m)}}renderPanel()},
+  entToggle:()=>{UI.entOpen=!UI.entOpen;store.set('lg.entOpen',UI.entOpen);renderPanel()},
   recToggle:()=>{UI.recOpen=!UI.recOpen;store.set('lg.recOpen',UI.recOpen);renderPanel()},
   rt:b=>{UI.rf.t=b.dataset.t;renderPanel()},
   recAdd:()=>{const f=UI.rf,a=num(f.a),day=Math.round(num(f.day));
